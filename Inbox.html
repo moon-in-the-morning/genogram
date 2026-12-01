@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Contacts Inbox</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #2b2b33; background: #eef0f4; display: flex; flex-direction: column; height: 100vh; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+    background: #fff; border-bottom: 1px solid #e2e5ec; flex-wrap: wrap; }
+  header .title { font-weight: 700; margin-right: 4px; }
+  header .spacer { flex: 1; }
+  #search { padding: 7px 11px; border: 1px solid #cfd4de; border-radius: 8px; width: 240px; font-size: 14px; }
+  select, .btn { font-size: 13px; }
+  .btn { padding: 6px 10px; border: 1px solid #d3d8e2; border-radius: 7px; background: #f7f8fa; cursor: pointer; color: #2b2b33; }
+  .btn:hover { border-color: #9aa6bd; }
+  .btn.primary { background: #3348c8; color: #fff; border-color: #3348c8; }
+  .btn.primary:hover { background: #2839a6; }
+  select#filter { padding: 6px 8px; border: 1px solid #cfd4de; border-radius: 7px; }
+  a.link { color: #6b7280; text-decoration: none; font-size: 13px; } a.link:hover { color: #2b2b33; }
+  .counts { font-size: 12px; color: #8a92a3; }
+
+  main { flex: 1; overflow-y: auto; padding: 16px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .note { color: #8a92a3; font-size: 13px; margin: 6px 2px 14px; }
+
+  .contact { background: #fff; border: 1px solid #e7ebf1; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .contact.linked { opacity: .6; }
+  .contact.archived { opacity: .45; }
+  .c-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .c-name { font-weight: 700; font-size: 15px; }
+  .c-nick { color: #8a92a3; font-size: 13px; }
+  .badge { font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; padding: 2px 7px; border-radius: 999px; }
+  .badge.match { background: #e3ffe9; color: #1f8f45; }
+  .badge.maybe { background: #fff3e0; color: #b26a00; }
+  .badge.linked { background: #e3e9ff; color: #2f43b5; }
+  .badge.archived { background: #eceef2; color: #8a92a3; }
+  .c-sub { color: #5b6270; font-size: 13px; margin: 4px 0 2px; }
+  .c-sub .k { color: #9aa2b1; }
+  .c-actions { display: flex; align-items: center; gap: 7px; margin-top: 9px; flex-wrap: wrap; }
+  .c-actions select { padding: 6px 8px; border: 1px solid #cfd4de; border-radius: 7px; max-width: 220px; }
+  .status-line { font-size: 12px; color: #2f43b5; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="title">📇 Contacts Inbox</span>
+    <input id="search" type="search" placeholder="Search name, phone, email, org…" autocomplete="off" />
+    <select id="filter">
+      <option value="matches">Matches to chart</option>
+      <option value="possible">Possible matches</option>
+      <option value="pending">Not yet handled</option>
+      <option value="linked">Linked</option>
+      <option value="archived">Archived</option>
+      <option value="all">All</option>
+    </select>
+    <span class="counts" id="counts"></span>
+    <span class="spacer"></span>
+    <a class="link" href="/genogram">Genogram →</a>
+    <a class="link" href="/">Family Book</a>
+  </header>
+  <main><div class="wrap"><div class="note" id="note"></div><div id="list"></div></div></main>
+
+<script>
+/* Contacts Inbox — browse the parsed vCard contacts and either attach a contact's
+   info to someone already in the genogram, add them as a new person, or archive.
+   Reads /api/contacts (the parsed inbox) and /api/genogram (people to link to). */
+
+let contacts = [];
+let people = [];          // genogram people (for the link dropdown + matching)
+const RENDER_CAP = 150;
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const norm = s => (s || "").trim().toLowerCase();
+const joinVals = arr => (arr || []).map(x => x.value).filter(Boolean).join(", ");
+
+// split a stored full name into first/last (last word = surname), for last-name sorting
+function splitName(p) {
+  if (p && (p.first != null || p.last != null)) return { first: (p.first || "").trim(), last: (p.last || "").trim() };
+  const full = ((p && p.name) || "").trim();
+  if (!full) return { first: "", last: "" };
+  const parts = full.split(/\s+/);
+  if (parts.length === 1) return { first: parts[0], last: "" };
+  return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
+}
+const lastNameKey = p => { const n = splitName(p); return ((n.last || n.first) + " " + n.first).toLowerCase(); };
+
+async function load() {
+  const [cRes, gRes] = await Promise.all([fetch("/api/contacts"), fetch("/api/genogram")]);
+  contacts = ((await cRes.json()).contacts || []).map(c => ({ status: "pending", ...c }));
+  people = (await gRes.json()).people || [];
+  computeSuggestions();
+}
+async function saveContacts() {
+  await fetch("/api/contacts", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contacts }) });
+}
+// always write against the freshest genogram, to avoid clobbering edits made elsewhere
+async function mutateGenogram(fn) {
+  const g = await (await fetch("/api/genogram")).json();
+  if (!Array.isArray(g.people)) g.people = [];
+  if (!Array.isArray(g.unions)) g.unions = [];
+  fn(g);
+  await fetch("/api/genogram", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(g) });
+  people = g.people;   // refresh local copy
+  computeSuggestions();
+}
+
+// ---- matching: exact by name, plus fuzzy "possible" (catches nicknamed contacts) ----
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j), cur = new Array(n + 1);
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c);
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return prev[n];
+}
+const simStr = (a, b) => { a = norm(a); b = norm(b); const L = Math.max(a.length, b.length); return L ? 1 - lev(a, b) / L : 0; };
+const tokensOf = s => norm(s).replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(t => t.length >= 3);
+function nameSim(a, b) {                       // best matching token pair (so "Tygler"↔"Tyler" scores high)
+  const ta = tokensOf(a), tb = tokensOf(b); let best = 0;
+  for (const x of ta) for (const y of tb) { const s = simStr(x, y); if (s > best) best = s; }
+  return best;
+}
+function suggestionFor(c) {
+  const cn = norm(c.name);
+  const exact = people.find(p => p.name && norm(p.name) === cn);
+  if (exact) return { person: exact, exact: true, score: 1 };
+  let best = null, bestScore = 0;
+  for (const p of people) { if (!p.name) continue; const s = nameSim(c.name, p.name); if (s > bestScore) { bestScore = s; best = p; } }
+  return best && bestScore >= 0.8 ? { person: best, exact: false, score: bestScore } : null;
+}
+function computeSuggestions() { contacts.forEach(c => { c._sug = suggestionFor(c); }); }
+
+function peopleOptions(selectedId) {
+  return `<option value="">— link to someone in the chart —</option>` +
+    people.slice().sort((a, b) => lastNameKey(a).localeCompare(lastNameKey(b)))
+      .map(p => `<option value="${p.id}"${p.id === selectedId ? " selected" : ""}>${esc(p.name || "(unnamed)")}</option>`).join("");
+}
+
+function contactCard(c) {
+  const sug = c._sug;
+  const bits = [];
+  if (c.org) bits.push(`<span class="k">org</span> ${esc(c.org)}`);
+  if (c.phones && c.phones.length) bits.push(`<span class="k">☎</span> ${esc(joinVals(c.phones))}`);
+  if (c.emails && c.emails.length) bits.push(`<span class="k">✉</span> ${esc(joinVals(c.emails))}`);
+  if (c.address) bits.push(`<span class="k">⌂</span> ${esc(c.address)}`);
+
+  let badges = "";
+  if (c.status === "linked") badges = `<span class="badge linked">linked</span>`;
+  else if (c.status === "archived") badges = `<span class="badge archived">archived</span>`;
+  else if (sug && sug.exact) badges = `<span class="badge match">matches ${esc(sug.person.name)}</span>`;
+  else if (sug) badges = `<span class="badge maybe">possible: ${esc(sug.person.name)}?</span>`;
+
+  let actions = "";
+  if (c.status === "pending") {
+    actions = `
+      <select class="link-sel">${peopleOptions(sug && sug.person.id)}</select>
+      <select class="rel-sel">
+        <option value="attach">attach their info</option>
+        <option value="partner">add as their partner</option>
+        <option value="parent">add as their parent</option>
+        <option value="child">add as their child</option>
+      </select>
+      <button class="btn primary act-link">Link</button>
+      <button class="btn act-add">Add to chart</button>
+      <button class="btn act-archive">Archive</button>`;
+  } else {
+    actions = `<button class="btn act-unhandle">Move back to inbox</button>`;
+  }
+
+  return `<div class="contact ${c.status}" data-id="${c.id}">
+      <div class="c-top">
+        <span class="c-name">${esc(c.name)}</span>
+        ${c.nickname ? `<span class="c-nick">"${esc(c.nickname)}"</span>` : ``}
+        ${badges}
+      </div>
+      ${bits.length ? `<div class="c-sub">${bits.join(" &nbsp;·&nbsp; ")}</div>` : ``}
+      ${c.status === "linked" && c.linkedName ? `<div class="status-line">✓ ${esc(c.linkedName)}</div>` : ``}
+      <div class="c-actions">${actions}</div>
+    </div>`;
+}
+
+function currentList() {
+  const f = document.getElementById("filter").value;
+  const q = norm(document.getElementById("search").value);
+  let list = contacts;
+  if (f === "matches") list = list.filter(c => c.status === "pending" && c._sug && c._sug.exact);
+  else if (f === "possible") list = list.filter(c => c.status === "pending" && c._sug && !c._sug.exact);
+  else if (f === "pending") list = list.filter(c => c.status === "pending");
+  else if (f === "linked") list = list.filter(c => c.status === "linked");
+  else if (f === "archived") list = list.filter(c => c.status === "archived");
+  if (q) list = list.filter(c =>
+    norm(c.name).includes(q) || norm(c.nickname).includes(q) || norm(c.org).includes(q) ||
+    joinVals(c.phones).toLowerCase().includes(q) || joinVals(c.emails).toLowerCase().includes(q));
+  const rank = c => c._sug ? (c._sug.exact ? 2 : 1) : 0;   // matches, then possibles, on top
+  return list.slice().sort((a, b) => rank(b) - rank(a));
+}
+
+function render() {
+  const list = currentList();
+  const shown = list.slice(0, RENDER_CAP);
+  document.getElementById("list").innerHTML = shown.map(contactCard).join("") ||
+    `<div class="note">No contacts here.</div>`;
+  document.getElementById("note").textContent =
+    list.length > RENDER_CAP ? `Showing ${RENDER_CAP} of ${list.length} — narrow with search.` : `${list.length} shown.`;
+  const linked = contacts.filter(c => c.status === "linked").length;
+  const archived = contacts.filter(c => c.status === "archived").length;
+  const pending = contacts.filter(c => c.status === "pending").length;
+  document.getElementById("counts").textContent = `${contacts.length} total · ${pending} to do · ${linked} linked · ${archived} archived`;
+  wire();
+}
+
+// map a vCard TEL/EMAIL type to our label vocabulary
+const typeLabel = t => { t = (t || "").toLowerCase(); if (/cell|iphone|mobile/.test(t)) return "mobile"; if (/work/.test(t)) return "work"; if (/home/.test(t)) return "home"; return ""; };
+function contactContactObj(c) {
+  return {
+    phones: (c.phones || []).map(p => ({ label: typeLabel(p.type), value: p.value })).filter(x => x.value),
+    emails: (c.emails || []).map(e => ({ label: typeLabel(e.type), value: e.value })).filter(x => x.value),
+    address: c.address || "", org: c.org || "", note: c.note || "",
+  };
+}
+
+function wire() {
+  document.querySelectorAll(".contact").forEach(el => {
+    const c = contacts.find(x => x.id === el.dataset.id);
+    const q = sel => el.querySelector(sel);
+
+    q(".act-link") && (q(".act-link").onclick = async () => {
+      const pid = q(".link-sel").value, rel = q(".rel-sel").value;
+      if (!pid) { alert("Pick who in the chart to link to first."); return; }
+      let msg = "";
+      await mutateGenogram(g => {
+        const target = g.people.find(x => x.id === pid); if (!target) return;
+        if (rel === "attach") {   // just attach this contact's info to that person
+          target.nickname = target.nickname || c.nickname || (norm(c.name) !== norm(target.name) ? c.name : "");
+          target.contact = Object.assign({}, target.contact, contactContactObj(c));
+          if (!target.birth && c.birthday) target.birth = c.birthday;
+          msg = "info added to " + target.name; return;
+        }
+        // otherwise add the contact as a NEW person and connect them to the target
+        const uid = () => "c" + Math.random().toString(36).slice(2, 9);
+        const findU = (a, b) => g.unions.find(u => (u.a === a && u.b === b) || (u.a === b && u.b === a));
+        const unionForOrCreate = p => {
+          let u = g.unions.find(x => x.a === p.id || x.b === p.id);
+          if (!u) { const un = { id: uid(), name: "", gender: "unknown", deceased: false, birth: "", death: "", x: (p.x || 0) + 130, y: p.y || 0 }; g.people.push(un); u = { id: uid(), a: p.id, b: un.id, status: "married" }; g.unions.push(u); }
+          return u;
+        };
+        const pos = rel === "partner" ? { x: (target.x || 0) + 130, y: target.y || 0 }
+                  : rel === "parent"  ? { x: (target.x || 0) - 75, y: (target.y || 0) - 185 }
+                  :                     { x: target.x || 0, y: (target.y || 0) + 160 };
+        const np = { id: uid(), name: c.name, nickname: c.nickname || "", gender: "unknown", deceased: false, birth: c.birthday || "", death: "", x: pos.x, y: pos.y, contact: contactContactObj(c) };
+        g.people.push(np);
+        if (rel === "partner") { if (!findU(np.id, target.id)) g.unions.push({ id: uid(), a: target.id, b: np.id, status: "married" }); }
+        else if (rel === "parent") target.childOf = unionForOrCreate(np).id;
+        else if (rel === "child") np.childOf = unionForOrCreate(target).id;
+        msg = c.name + " added & linked (" + rel + " of " + target.name + ")";
+      });
+      c.status = "linked"; c.linkedTo = pid; c.linkedName = msg;
+      await saveContacts(); render();
+    });
+
+    q(".act-add") && (q(".act-add").onclick = async () => {
+      let newName = c.name;
+      await mutateGenogram(g => {
+        const maxY = g.people.length ? Math.max(...g.people.map(p => p.y || 0)) : 0;
+        g.people.push({ id: "c" + Math.random().toString(36).slice(2, 9), name: c.name,
+          nickname: c.nickname || "", gender: "unknown", deceased: false,
+          birth: c.birthday || "", death: "", x: 0, y: maxY + 340, contact: contactContactObj(c) });
+      });
+      c.status = "linked"; c.linkedName = "added to the chart — place them in the Genogram";
+      await saveContacts(); render();
+    });
+
+    q(".act-archive") && (q(".act-archive").onclick = async () => { c.status = "archived"; await saveContacts(); render(); });
+    q(".act-unhandle") && (q(".act-unhandle").onclick = async () => { c.status = "pending"; delete c.linkedTo; delete c.linkedName; await saveContacts(); render(); });
+  });
+}
+
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("filter").addEventListener("change", render);
+(async function init() { await load(); render(); })();
+</script>
+</body>
+</html>

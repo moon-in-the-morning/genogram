@@ -1,0 +1,37 @@
+# Two fully-isolated stacks of the same app, each pinned to its own database.
+# They never share data — switch by opening the port you want.
+#
+#   docker compose up -d --build       # start both
+#   http://localhost:4321  →  personal   (db.json)
+#   http://localhost:4322  →  presidents test data (presidents.json)
+#
+#   docker compose up -d personal      # or run just one
+#   docker compose down                # stop everything
+#
+# The project folder is mounted in, so edits to the code + the JSON databases
+# live on your machine (the program owns nothing; your files are yours).
+
+services:
+  personal:
+    build: .
+    image: genogram-app
+    container_name: genogram-personal
+    ports:
+      - "4321:4321"
+    environment:
+      DB_FILE: db.json          # your real, private tree
+    volumes:
+      - .:/app
+    restart: unless-stopped
+
+  presidents:
+    build: .
+    image: genogram-app         # reuses the same image
+    container_name: genogram-presidents
+    ports:
+      - "4322:4321"
+    environment:
+      DB_FILE: presidents.json  # the test database — never touches db.json
+    volumes:
+      - .:/app
+    restart: unless-stopped

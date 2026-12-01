@@ -1,0 +1,33 @@
+# ── Personal data — NEVER commit ────────────────────────────────
+# The app's live data files (real names, phones, addresses, emails).
+# These are created/updated at runtime; keep them local only.
+# Root-anchored so the fictional data.example/ copy is still committed.
+/genogram.json
+/family.json
+/contacts-inbox.json
+
+# Source vault of personal notes + its backups and exports
+/Directory/
+/Directory.backup-*/
+/_vault-out/
+
+# Contact / genealogy exports dropped in the repo root to import (your real
+# data). Root-anchored so the fictional import/examples/ files stay committed.
+/*.vcf
+/*.ged
+/contacts*.csv
+
+# Import artifacts: the staged preview + timestamped tree backups
+/import-staging.json
+/genogram.backup-*.json
+
+# Real-people data not covered above: per-person notes vault and the old
+# app copy whose db.json holds real names, phones and addresses
+/obsidian/
+/the Netwrok/
+
+# ── Local / OS / tooling ────────────────────────────────────────
+.DS_Store
+scratchpad/
+node_modules/
+.claude/settings.local.json

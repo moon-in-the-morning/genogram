@@ -1,0 +1,3 @@
+Name,Given Name,Family Name,Nickname,Gender,Birthday,E-mail 1 - Type,E-mail 1 - Value,Phone 1 - Type,Phone 1 - Value,Organization 1 - Name,Notes,Related 1 - Type,Related 1 - Value
+Ada Lovelace,Ada,Lovelace,,,,Home,ada@example.com,Mobile,+1 415-555-0102,,First programmer,,
+Grace Hopper,Grace,Hopper,Amazing Grace,Female,1906-12-09,Work,grace@example.com,Work,+1 415-555-0170,US Navy,Coined "debugging",,

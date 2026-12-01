@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Genogram</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #2b2b33; display: flex; flex-direction: column; height: 100vh;
+  }
+
+  /* toolbar */
+  header {
+    display: flex; align-items: center; gap: 8px; padding: 9px 14px;
+    background: #fff; border-bottom: 1px solid #e2e5ec; z-index: 5;
+  }
+  header .title { font-weight: 700; letter-spacing: .3px; margin-right: 6px; }
+  header .spacer { flex: 1; }
+  .btn {
+    padding: 7px 11px; border: 1px solid #d3d8e2; border-radius: 8px;
+    background: #f7f8fa; cursor: pointer; font-size: 13px; color: #2b2b33;
+  }
+  .btn:hover { border-color: #9aa6bd; }
+  .btn.solid { background: #1c1e24; color: #fff; border-color: #1c1e24; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn .sym { font-size: 15px; margin-right: 3px; }
+  a.link { color: #6b7280; font-size: 12px; text-decoration: none; }
+  a.link:hover { color: #2b2b33; }
+
+  /* stage */
+  main { flex: 1; position: relative; min-height: 0; }
+  #canvas {
+    position: absolute; inset: 0; overflow: hidden;
+    background-color: #fbfcfe;
+    background-image: radial-gradient(#e4e8ef 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  #svg { display: block; width: 100%; height: 100%; touch-action: none; }
+  #bg { cursor: grab; }
+  #bg:active { cursor: grabbing; }
+
+  /* genogram symbols */
+  .glyph rect, .glyph circle, .glyph polygon {
+    fill: #fff; stroke: #1c1e24; stroke-width: 2.5;
+  }
+  .person .pname { font-size: 12.5px; font-weight: 600; fill: #23262e; }
+  .person .years { font-size: 10.5px; fill: #7a828f; }
+  .person { cursor: grab; }
+  .person.selected .glyph rect, .person.selected .glyph circle, .person.selected .glyph polygon {
+    stroke: #3348c8; stroke-width: 3.5;
+  }
+  .dead { stroke: #1c1e24; stroke-width: 2; }
+
+  /* relationship + child lines */
+  .union { stroke: #1c1e24; stroke-width: 2; fill: none; }
+  .union.sel { stroke: #3348c8; stroke-width: 3; }
+  .union-hit { stroke: transparent; stroke-width: 14; cursor: pointer; }
+  .slash { stroke: #1c1e24; stroke-width: 2; }
+  .childline { stroke: #1c1e24; stroke-width: 2; fill: none; }
+
+  /* detail panel */
+  #panel {
+    position: absolute; top: 14px; right: 14px; width: 260px;
+    background: #fff; border: 1px solid #e2e5ec; border-radius: 12px;
+    box-shadow: 0 12px 34px rgba(30,40,70,.12); padding: 16px; z-index: 4;
+  }
+  #panel .hint { color: #9aa2b1; font-size: 13px; }
+  #panel h3 { margin: 0 0 12px; font-size: 15px; }
+  .panel-x { position: absolute; top: 10px; right: 12px; border: none; background: none; color: #b0b6c2; font-size: 15px; cursor: pointer; }
+  .panel-x:hover { color: #2b2b33; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #8a92a3; margin-bottom: 4px; }
+  .field input[type=text], .field select, .field textarea {
+    width: 100%; padding: 7px 9px; border: 1px solid #cfd4de; border-radius: 7px; font-size: 13px;
+  }
+  .field textarea { resize: vertical; min-height: 54px; font-family: inherit; line-height: 1.45; }
+  /* multiple nicknames — chip editor */
+  .nick-field { display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    border: 1px solid #cfd4de; border-radius: 7px; padding: 4px 6px; min-height: 34px; }
+  .nick-field:focus-within { border-color: #3348c8; }
+  .nick-chip { display: inline-flex; align-items: center; gap: 3px; background: #eef0f6; border: 1px solid #dfe2ea;
+    border-radius: 999px; padding: 2px 5px 2px 10px; font-size: 12.5px; color: #3a4152; }
+  .nick-x { border: none; background: none; cursor: pointer; color: #9aa2b1; font-size: 15px; line-height: 1; padding: 0 2px; }
+  .nick-x:hover { color: #c62f3b; }
+  .nick-input { border: none; outline: none; font-size: 13px; min-width: 80px; flex: 1; background: transparent; padding: 4px 2px; }
+  /* date field: text input + calendar button */
+  .date-wrap { display: flex; gap: 4px; align-items: stretch; }
+  .date-wrap input { flex: 1; min-width: 0; }
+  .date-btn { border: 1px solid #cfd4de; border-radius: 7px; background: #f7f8fa; cursor: pointer; padding: 0 7px; font-size: 14px; line-height: 1; }
+  .date-btn:hover { border-color: #9aa6bd; }
+  .multi .mrow { display: flex; gap: 5px; margin-bottom: 5px; }
+  .multi .m-label { flex: none; width: 76px; padding: 5px; border: 1px solid #cfd4de; border-radius: 6px; font-size: 12px; }
+  .multi .m-val { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid #cfd4de; border-radius: 6px; font-size: 13px; }
+  .multi .m-rm { flex: none; border: none; background: none; color: #b0b6c2; cursor: pointer; font-size: 17px; line-height: 1; padding: 0 3px; }
+  .multi .m-rm:hover { color: #c62f3b; }
+  .multi .m-add { border: none; background: none; color: #3348c8; cursor: pointer; font-size: 12.5px; padding: 1px 0; }
+  .seg { display: flex; gap: 6px; }
+  .seg button {
+    flex: 1; padding: 7px 0; border: 1px solid #cfd4de; border-radius: 7px; background: #f7f8fa; cursor: pointer; font-size: 16px;
+  }
+  .seg button.on { border-color: #1c1e24; background: #eef0f6; }
+  .row2 { display: flex; gap: 8px; }
+  .check { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+  .panel-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .danger { color: #c62f3b; border-color: #eab8bd; }
+  .danger:hover { border-color: #c62f3b; }
+
+  /* legend */
+  #legend {
+    position: absolute; left: 14px; bottom: 14px; width: 214px;
+    background: #fff; border: 1px solid #e2e5ec; border-radius: 12px;
+    box-shadow: 0 12px 34px rgba(30,40,70,.12); padding: 12px 14px; z-index: 4;
+    max-height: calc(100vh - 120px); overflow-y: auto;
+  }
+  #legend h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: #8a92a3; }
+  #legend .row { display: flex; align-items: center; gap: 8px; padding: 1px 0; font-size: 12px; }
+  #legend svg { flex: none; }
+  #legend .more { margin-top: 8px; font-size: 11.5px; color: #9aa2b1; font-style: italic; }
+  .hidden { display: none !important; }
+  #saved { font-size: 11px; color: #9aa2b1; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="title">🧬 Genogram</span>
+    <button class="btn" id="add-male"><span class="sym">□</span>Man</button>
+    <button class="btn" id="add-female"><span class="sym">○</span>Woman</button>
+    <button class="btn" id="add-unknown"><span class="sym">◇</span>Unknown</button>
+    <button class="btn" id="undo" title="Undo (⌘Z)" disabled>↶ Undo</button>
+    <button class="btn" id="import-fb" title="Bring in people from your Family Book (skips anyone already here)">⇩ Import</button>
+    <span id="saved"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="zoom-out" title="Zoom out">－</button>
+    <button class="btn" id="zoom-reset" title="Reset view">⌂</button>
+    <button class="btn" id="zoom-in" title="Zoom in">＋</button>
+    <button class="btn" id="toggle-legend">Legend</button>
+    <a class="link" href="/inbox">📇 Contacts</a>
+    <a class="link" href="/">← Family Book</a>
+  </header>
+
+  <main>
+    <div id="canvas"><svg id="svg"></svg></div>
+
+    <aside id="panel" class="hidden"></aside>
+
+    <aside id="legend" class="hidden">
+      <h4>Symbols</h4>
+      <div class="row"><svg width="30" height="24"><rect x="4" y="2" width="20" height="20" fill="#fff" stroke="#1c1e24" stroke-width="2.5"/></svg> Male</div>
+      <div class="row"><svg width="30" height="24"><circle cx="14" cy="12" r="10" fill="#fff" stroke="#1c1e24" stroke-width="2.5"/></svg> Female</div>
+      <div class="row"><svg width="30" height="24"><polygon points="14,2 24,12 14,22 4,12" fill="#fff" stroke="#1c1e24" stroke-width="2.5"/></svg> Unknown / other</div>
+      <div class="row"><svg width="30" height="24"><rect x="4" y="2" width="20" height="20" fill="#fff" stroke="#1c1e24" stroke-width="2.5"/><line x1="2" y1="0" x2="26" y2="24" stroke="#1c1e24" stroke-width="2"/><line x1="2" y1="24" x2="26" y2="0" stroke="#1c1e24" stroke-width="2"/></svg> Deceased</div>
+      <div class="row"><svg width="30" height="24"><circle cx="14" cy="12" r="10" fill="#fff" stroke="#1c1e24" stroke-width="2"/><rect x="9" y="7" width="10" height="10" fill="#fff" stroke="#1c1e24" stroke-width="2"/></svg> Trans (identity outside)</div>
+      <div class="row"><svg width="30" height="24"><circle cx="11" cy="12" r="8" fill="#fff" stroke="#1c1e24" stroke-width="2"/><rect x="11" y="4" width="16" height="16" fill="#fff" stroke="#1c1e24" stroke-width="2"/></svg> Nonbinary (overlap)</div>
+      <h4 style="margin-top:12px">Relationships</h4>
+      <div class="row"><svg width="34" height="14"><line x1="2" y1="7" x2="32" y2="7" stroke="#1c1e24" stroke-width="2"/></svg> Married</div>
+      <div class="row"><svg width="34" height="14"><line x1="2" y1="7" x2="32" y2="7" stroke="#1c1e24" stroke-width="2" stroke-dasharray="6 4"/></svg> Engaged / cohabiting</div>
+      <div class="row"><svg width="34" height="14"><line x1="2" y1="7" x2="32" y2="7" stroke="#1c1e24" stroke-width="2"/><line x1="15" y1="12" x2="21" y2="2" stroke="#1c1e24" stroke-width="2"/></svg> Separated</div>
+      <div class="row"><svg width="34" height="14"><line x1="2" y1="7" x2="32" y2="7" stroke="#1c1e24" stroke-width="2"/><line x1="13" y1="12" x2="19" y2="2" stroke="#1c1e24" stroke-width="2"/><line x1="17" y1="12" x2="23" y2="2" stroke="#1c1e24" stroke-width="2"/></svg> Divorced</div>
+      <div class="row"><svg width="34" height="18"><polyline points="6,2 6,10 28,10 28,16" fill="none" stroke="#1c1e24" stroke-width="2"/></svg> Child of the couple</div>
+      <div class="more">Twins, pregnancy, adoption &amp; emotional-bond lines — coming as you need them.</div>
+    </aside>
+  </main>
+
+<script>
+/* =========================================================================
+   Genogram editor. Data (genogram.json, via the local server):
+     people:  [{ id, name, gender:"male"|"female"|"unknown", deceased,
+                 birth, death, x, y, childOf }]   childOf = a union id (the couple)
+     unions:  [{ id, a, b, status }]  status: married|engaged|cohabiting|separated|divorced
+   A child descends from a UNION (two people) — not a single parent.
+   ========================================================================= */
+
+let state = { people: [], unions: [] };
+let selected = null;  // { type:"person"|"union", id }
+let view = { x: 0, y: 0, k: 1 };  // pan (x,y) + zoom (k)
+
+const svg = document.getElementById("svg");
+const canvas = document.getElementById("canvas");
+
+// ---- data ----
+async function loadData() {
+  try { state = await (await fetch("/api/genogram")).json(); } catch { state = { people: [], unions: [] }; }
+  if (!Array.isArray(state.people)) state.people = [];
+  if (!Array.isArray(state.unions)) state.unions = [];
+}
+const snapshot = () => JSON.parse(JSON.stringify(state));
+let history = [];       // states BEFORE each change, for undo
+let lastSaved = null;   // the current baseline state
+
+// write the current state to disk (no history bookkeeping)
+async function persist() {
+  const note = document.getElementById("saved");
+  try {
+    await fetch("/api/genogram", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
+    note.textContent = "saved ✓";
+  } catch { note.textContent = "⚠ not saved"; }
+}
+// every change goes through save(): it records the previous state, then persists
+async function save() {
+  if (lastSaved !== null) { history.push(lastSaved); if (history.length > 80) history.shift(); }
+  lastSaved = snapshot();
+  updateUndoBtn();
+  await persist();
+}
+async function undo() {
+  if (!history.length) return;
+  state = history.pop();          // roll back to the previous state
+  lastSaved = snapshot();
+  selected = null;
+  updateUndoBtn();
+  await persist();                // save the rollback (without recording new history)
+  render();
+}
+function updateUndoBtn() {
+  const b = document.getElementById("undo");
+  if (b) b.disabled = history.length === 0;
+}
+const uid = () => "n" + Math.random().toString(36).slice(2, 9);
+const personById = id => state.people.find(p => p.id === id);
+const unionById = id => state.unions.find(u => u.id === id);
+const otherPeopleOptions = excludeId => sortByLast(state.people.filter(p => p.id !== excludeId))
+  .map(p => `<option value="${p.id}">${escapeHtml(p.name || "(unnamed " + p.gender + ")")}</option>`).join("");
+// find any union a person is in, or make one with an ◇ unknown partner
+function unionForOrCreate(person) {
+  let u = state.unions.find(x => x.a === person.id || x.b === person.id);
+  if (!u) {
+    const un = { id: uid(), name: "", gender: "unknown", deceased: false, birth: "", death: "", x: person.x + 130, y: person.y };
+    state.people.push(un);
+    u = { id: uid(), a: person.id, b: un.id, status: "married" };
+    state.unions.push(u);
+  }
+  return u;
+}
+const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+// ---- names: stored as one `name` string, optionally split into first/last. ----
+// splitName falls back to old single-name data (last word = surname).
+function splitName(p) {
+  if (p && (p.first != null || p.last != null)) return { first: (p.first || "").trim(), last: (p.last || "").trim() };
+  const full = ((p && p.name) || "").trim();
+  if (!full) return { first: "", last: "" };
+  const parts = full.split(/\s+/);
+  if (parts.length === 1) return { first: parts[0], last: "" };
+  return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
+}
+const fullName = (first, last) => [first, last].map(s => (s || "").trim()).filter(Boolean).join(" ");
+const lastNameKey = p => { const n = splitName(p); return ((n.last || n.first) + " " + n.first).toLowerCase(); };
+const sortByLast = arr => arr.slice().sort((a, b) => lastNameKey(a).localeCompare(lastNameKey(b)));
+
+// ---- nicknames: an array now; fall back to the legacy single `nickname` string ----
+const nicksOf = p => Array.isArray(p && p.nicknames) ? p.nicknames.filter(Boolean)
+  : ((p && p.nickname) ? [p.nickname] : []);
+
+// ---- contact: multiple labeled phones/emails ----
+const CONTACT_LABELS = ["", "mobile", "home", "work", "other"];
+function contactList(contact, key) {   // -> [{label,value}], migrating the old single string field
+  const c = contact || {};
+  if (Array.isArray(c[key])) return c[key].map(x => typeof x === "string" ? { label: "", value: x } : { label: x.label || x.type || "", value: x.value || "" });
+  const legacy = key === "phones" ? c.phone : c.email;
+  return legacy ? String(legacy).split(",").map(s => s.trim()).filter(Boolean).map(v => ({ label: "", value: v })) : [];
+}
+function mountMultiField(container, initial, onChange, ph) {
+  let arr = initial.map(x => ({ label: x.label || "", value: x.value || "" }));
+  const clean = () => arr.map(x => ({ label: x.label, value: (x.value || "").trim() })).filter(x => x.value);
+  function draw() {
+    container.innerHTML = "";
+    arr.forEach((item, i) => {
+      const row = document.createElement("div"); row.className = "mrow";
+      const sel = document.createElement("select"); sel.className = "m-label";
+      CONTACT_LABELS.forEach(l => { const o = document.createElement("option"); o.value = l; o.textContent = l || "label"; if (l === item.label) o.selected = true; sel.appendChild(o); });
+      sel.onchange = () => { arr[i].label = sel.value; onChange(clean()); };
+      const inp = document.createElement("input"); inp.type = "text"; inp.className = "m-val"; inp.value = item.value; inp.placeholder = ph;
+      inp.onblur = () => { arr[i].value = inp.value; onChange(clean()); };
+      const x = document.createElement("button"); x.type = "button"; x.className = "m-rm"; x.textContent = "×"; x.title = "Remove";
+      x.onmousedown = e => e.preventDefault();
+      x.onclick = () => { arr.splice(i, 1); onChange(clean()); draw(); };
+      row.append(sel, inp, x); container.appendChild(row);
+    });
+    const add = document.createElement("button"); add.type = "button"; add.className = "m-add"; add.textContent = arr.length ? "+ add another" : "+ add";
+    add.onclick = () => { arr.push({ label: "", value: "" }); draw(); const vals = container.querySelectorAll(".m-val"); if (vals.length) vals[vals.length - 1].focus(); };
+    container.appendChild(add);
+  }
+  draw();
+}
+// chip editor: each nickname is a removable chip + an input to add more. onChange(array)
+// fires on every add/remove; it manages its own DOM (no full re-render needed).
+function mountNickEditor(container, initial, onChange) {
+  let arr = initial.slice();
+  function draw() {
+    container.innerHTML = "";
+    arr.forEach((nick, i) => {
+      const chip = document.createElement("span");
+      chip.className = "nick-chip";
+      chip.textContent = nick;
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "nick-x"; x.textContent = "×"; x.title = "Remove";
+      x.onmousedown = e => e.preventDefault();
+      x.onclick = () => { arr.splice(i, 1); onChange(arr.slice()); draw(); };
+      chip.appendChild(x);
+      container.appendChild(chip);
+    });
+    const input = document.createElement("input");
+    input.type = "text"; input.className = "nick-input";
+    input.placeholder = arr.length ? "add another…" : "add a nickname…";
+    const commit = refocus => {
+      const v = input.value.trim();
+      if (!v) return;
+      input.onblur = null;   // detaching this focused input on draw() would else fire a duplicate add
+      arr.push(v); onChange(arr.slice()); draw();
+      if (refocus) { const ni = container.querySelector(".nick-input"); if (ni) ni.focus(); }
+    };
+    input.onkeydown = e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); commit(true); } };
+    input.onblur = () => commit(false);
+    container.appendChild(input);
+  }
+  draw();
+}
+
+// ---- dates: a native calendar picker + normalization so dates stay consistent (ISO YYYY-MM-DD) ----
+const pad2 = n => String(n).padStart(2, "0");
+function toISO(s) {                       // a full date -> YYYY-MM-DD; anything else (year-only, blank) -> ""
+  s = (s || "").trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})$/);   // MM/DD/YYYY (US)
+  if (m) return `${m[3]}-${pad2(m[1])}-${pad2(m[2])}`;
+  return "";
+}
+const normDate = s => toISO(s) || (s || "").trim();       // ISO when it's a full date; keep year-only/partial as typed
+// wire every 📅 button under `root` to open a native calendar for its target text input
+function wireDateFields(root) {
+  root.querySelectorAll(".date-btn").forEach(btn => {
+    btn.onclick = () => {
+      const input = document.getElementById(btn.dataset.for);
+      if (!input) return;
+      const dp = document.createElement("input");
+      const r = btn.getBoundingClientRect();   // anchor the popup at the button, not off-screen
+      dp.type = "date";
+      dp.style.cssText = `position:fixed; left:${r.left}px; top:${r.bottom}px; width:1px; height:1px; opacity:0; border:0; padding:0; margin:0;`;
+      const iso = toISO(input.value); if (iso) dp.value = iso;
+      document.body.appendChild(dp);
+      let gone = false; const cleanup = () => { if (!gone) { gone = true; dp.remove(); } };
+      dp.onchange = () => { if (dp.value) { input.value = dp.value; input.dispatchEvent(new Event("blur")); } cleanup(); };
+      dp.onblur = () => setTimeout(cleanup, 200);
+      if (dp.showPicker) { try { dp.showPicker(); } catch { dp.focus(); } } else dp.focus();
+    };
+  });
+}
+
+// ---- SVG pieces ----
+// draw the birth-sex symbol, and overlay gender identity per genogram convention:
+//   trans      -> identity shape OUTER, birth-sex shape nested INSIDE it
+//   nonbinary  -> square + circle overlapping
+function glyphFor(sex, identity, s) {
+  const si = Math.round(s * 0.55);
+  const shp = (kind, size, style) =>
+      kind === "male"   ? `<rect x="${-size}" y="${-size}" width="${2*size}" height="${2*size}"${style}/>`
+    : kind === "female" ? `<circle r="${size}"${style}/>`
+    :                     `<polygon points="0,${-size} ${size},0 0,${size} ${-size},0"${style}/>`;
+  if (!identity || identity === sex) return shp(sex, s, "");
+  if (identity === "nonbinary") {                     // additional gender OUTER, birth sex INNER, overlapping
+    const inner = sex === "female" ? "female" : "male";   // birth sex
+    const outer = inner === "male" ? "female" : "male";   // the complementary "additional" symbol
+    return shp(outer, s, "") + shp(inner, s, "");         // both full-size -> overlap; birth sex drawn on top
+  }
+  return shp(identity, s, "") + shp(sex, si, "");   // trans: identity outer, birth sex inner (nested)
+}
+
+function personSVG(p) {
+  const sel = selected && selected.type === "person" && selected.id === p.id;
+  const s = 22;
+  const shape = glyphFor(p.gender, p.identity, s);
+  const dead = p.deceased
+    ? `<line class="dead" x1="${-s-6}" y1="${-s-6}" x2="${s+6}" y2="${s+6}"/><line class="dead" x1="${-s-6}" y1="${s+6}" x2="${s+6}" y2="${-s-6}"/>` : "";
+  const years = (p.birth || p.death)
+    ? `<text class="years" y="54" text-anchor="middle">${escapeHtml(p.birth || "?")}–${escapeHtml(p.death || (p.deceased ? "?" : ""))}</text>` : "";
+  return `<g class="person${sel ? " selected" : ""}" data-id="${p.id}" transform="translate(${p.x},${p.y})">
+    <g class="glyph">${shape}${dead}</g>
+    <text class="pname" y="40" text-anchor="middle">${escapeHtml(p.name || "—")}</text>${years}
+  </g>`;
+}
+
+function unionMid(u) {
+  const a = personById(u.a), b = personById(u.b);
+  if (!a || !b) return null;
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a, b };
+}
+
+function unionSVG(u) {
+  const m = unionMid(u); if (!m) return "";
+  const sel = selected && selected.type === "union" && selected.id === u.id;
+  const dash = ["engaged", "cohabiting", "dating"].includes(u.status) ? `stroke-dasharray="6 4"`
+    : u.status === "estranged" ? `stroke-dasharray="2 5"` : "";
+  const slash = ox => `<line class="slash" x1="${m.x+ox-6}" y1="${m.y+9}" x2="${m.x+ox+6}" y2="${m.y-9}"/>`;
+  let marks = "";
+  if (u.status === "separated") marks = slash(0);
+  if (u.status === "divorced") marks = slash(-5) + slash(5);
+  return `<line class="union-hit" data-id="${u.id}" x1="${m.a.x}" y1="${m.a.y}" x2="${m.b.x}" y2="${m.b.y}"/>
+    <line class="union${sel ? " sel" : ""}" x1="${m.a.x}" y1="${m.a.y}" x2="${m.b.x}" y2="${m.b.y}" ${dash}/>${marks}`;
+}
+
+function childSVG(p) {
+  if (!p.childOf) return "";
+  const m = unionMid(unionById(p.childOf)); if (!m) return "";
+  const busY = m.y + 50;
+  return `<polyline class="childline" points="${m.x},${m.y} ${m.x},${busY} ${p.x},${busY} ${p.x},${p.y - 24}"/>`;
+}
+
+// ---- render ----
+function linesHTML() {
+  return state.unions.map(unionSVG).join("") + state.people.map(childSVG).join("");
+}
+function render() {
+  svg.innerHTML =
+    `<rect id="bg" x="0" y="0" width="100%" height="100%" fill="transparent"/>` +
+    `<g id="viewport"><g id="lines">${linesHTML()}</g><g id="people">${state.people.map(personSVG).join("")}</g></g>`;
+  applyView();
+  attachHandlers();
+  renderPanel();
+}
+function renderLinesOnly() { document.getElementById("lines").innerHTML = linesHTML(); attachUnionHandlers(); }
+
+// ---- interaction ----
+function attachHandlers() {
+  svg.querySelectorAll(".person").forEach(g => g.addEventListener("pointerdown", onPersonDown));
+  attachUnionHandlers();
+}
+function attachUnionHandlers() {
+  svg.querySelectorAll(".union-hit").forEach(l =>
+    l.addEventListener("pointerdown", e => { e.stopPropagation(); selectUnion(l.dataset.id); }));
+}
+function onPersonDown(e) {
+  e.preventDefault();
+  const g = e.currentTarget, p = personById(g.dataset.id);
+  let px = e.clientX, py = e.clientY, moved = 0;
+  g.setPointerCapture(e.pointerId);
+  const move = ev => {
+    const dx = ev.clientX - px, dy = ev.clientY - py; px = ev.clientX; py = ev.clientY;
+    p.x += dx / view.k; p.y += dy / view.k; moved += Math.abs(dx) + Math.abs(dy);  // world = screen / zoom
+    g.setAttribute("transform", `translate(${p.x},${p.y})`);
+    renderLinesOnly();
+  };
+  const up = () => {
+    g.releasePointerCapture(e.pointerId);
+    g.removeEventListener("pointermove", move);
+    g.removeEventListener("pointerup", up);
+    if (moved < 4) selectPerson(p.id); else save();
+  };
+  g.addEventListener("pointermove", move);
+  g.addEventListener("pointerup", up);
+}
+const selectPerson = id => { selected = { type: "person", id }; render(); };
+const selectUnion = id => { selected = { type: "union", id }; render(); };
+
+// ---- adding ----
+function viewportCenter() {
+  const r = svg.getBoundingClientRect();
+  return screenToWorld(r.width / 2, r.height / 3);
+}
+async function addPerson(gender) {
+  const c = viewportCenter();
+  const p = { id: uid(), name: "", gender, deceased: false, birth: "", death: "", x: c.x, y: c.y };
+  state.people.push(p); selected = { type: "person", id: p.id };
+  await save(); render();
+}
+async function addPartner(person) {
+  const p = { id: uid(), name: "", gender: person.gender === "male" ? "female" : "male",
+              deceased: false, birth: "", death: "", x: person.x + 130, y: person.y };
+  state.people.push(p);
+  const u = { id: uid(), a: person.id, b: p.id, status: "married" };
+  state.unions.push(u);
+  selected = { type: "person", id: p.id };
+  await save(); render();
+}
+async function addChild(union) {
+  const m = unionMid(union); if (!m) return;
+  const kids = state.people.filter(x => x.childOf === union.id).length;
+  const child = { id: uid(), name: "", gender: "unknown", deceased: false, birth: "", death: "",
+                  x: m.x + kids * 90 - 20, y: m.y + 150, childOf: union.id };
+  state.people.push(child);
+  selected = { type: "person", id: child.id };
+  await save(); render();
+}
+// up: give a person a parent couple, and hang them beneath it as the child
+async function addParents(person) {
+  if (person.childOf && unionById(person.childOf)) { alert("This person already has a parent couple."); return; }
+  const y = person.y - 185;
+  const father = { id: uid(), name: "", gender: "male",   deceased: false, birth: "", death: "", x: person.x - 75, y };
+  const mother = { id: uid(), name: "", gender: "female", deceased: false, birth: "", death: "", x: person.x + 75, y };
+  state.people.push(father, mother);
+  const u = { id: uid(), a: father.id, b: mother.id, status: "married" };
+  state.unions.push(u);
+  person.childOf = u.id;
+  selected = { type: "person", id: father.id };
+  await save(); render();
+}
+// sideways: another child of the same parent couple
+async function addSibling(person) {
+  const u = unionById(person.childOf);
+  if (!u) { alert("Add parents first — then siblings hang from the same couple."); return; }
+  await addChild(u);
+}
+// down: a child of this person. With remarriages a person has several couples,
+// so ask WHICH couple the child belongs to; if none, make one with an ◇ unknown partner.
+async function addChildToPerson(person) {
+  const unions = state.unions.filter(u => u.a === person.id || u.b === person.id);
+  let u;
+  if (unions.length <= 1) {
+    u = unionForOrCreate(person);
+  } else {
+    const menu = unions.map((x, i) => {
+      const other = personById(x.a === person.id ? x.b : x.a);
+      return `${i + 1}. ${person.name || "this person"} & ${(other && other.name) || "unknown"} (${x.status})`;
+    }).join("\n");
+    const ans = prompt(`This child belongs to which couple?\n\n${menu}\n\nEnter a number:`);
+    if (ans === null) return;
+    const idx = parseInt(ans, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= unions.length) { alert("No couple chosen — nothing added."); return; }
+    u = unions[idx];
+  }
+  await addChild(u);
+}
+// connect two people who ALREADY exist on the canvas
+async function linkExisting(person, otherId, kind) {
+  const other = personById(otherId);
+  if (!other || other.id === person.id) return;
+  if (kind === "partner") {
+    const exists = state.unions.some(u =>
+      (u.a === person.id && u.b === other.id) || (u.a === other.id && u.b === person.id));
+    if (!exists) state.unions.push({ id: uid(), a: person.id, b: other.id, status: "married" });
+  } else if (kind === "parent") {
+    person.childOf = unionForOrCreate(other).id;   // other (+ their partner) become person's parents
+  } else if (kind === "child") {
+    other.childOf = unionForOrCreate(person).id;    // other becomes a child of person's couple
+  }
+  await save(); render();
+}
+
+// guess a symbol from the family-role word (Mother/Uncle/…)
+function genderFromType(t) {
+  t = (t || "").toLowerCase();
+  if (/mother|sister|daughter|grandmother|aunt|\bwife\b|niece|godmother|stepdaughter|half-sister/.test(t)) return "female";
+  if (/father|brother|\bson\b|grandfather|uncle|husband|nephew|godfather|stepson|half-brother/.test(t)) return "male";
+  return "unknown";
+}
+
+// pull in people from the Family Book (family.json) that aren't here yet
+async function importFromFamilyBook() {
+  let fam;
+  try { fam = await (await fetch("/api/data")).json(); }
+  catch { alert("Couldn't read the Family Book data."); return; }
+  const famPeople = fam.people || [], famRels = fam.relationships || [];
+
+  // the role word pointing at each family person -> used to guess their symbol
+  const typeByPerson = {};
+  famRels.forEach(r => { if (r.to && !typeByPerson[r.to]) typeByPerson[r.to] = r.type; });
+
+  // match Family Book people to existing genogram people by name (case-insensitive)
+  const idMap = {}, byName = {};
+  state.people.forEach(p => { if (p.name) byName[p.name.trim().toLowerCase()] = p.id; });
+
+  const maxY = state.people.length ? Math.max(...state.people.map(p => p.y)) : 0;
+  let sx = 0; const sy = maxY + 320;      // staging row, below everything
+  let added = 0;
+
+  famPeople.forEach(fp => {
+    const key = (fp.name || "").trim().toLowerCase();
+    if (key && byName[key]) { idMap[fp.id] = byName[key]; return; }   // already here -> reuse
+    const nm = splitName(fp);
+    const np = { id: uid(), name: fp.name || "", first: nm.first, last: nm.last, gender: genderFromType(typeByPerson[fp.id]),
+                 deceased: false, birth: "", death: "", x: sx, y: sy };
+    sx += 190;
+    state.people.push(np);
+    idMap[fp.id] = np.id; if (key) byName[key] = np.id;
+    added++;
+  });
+
+  // couples (partners) -> unions, skipping ones that already exist
+  famRels.forEach(r => (r.partners || []).forEach(pr => {
+    const a = idMap[r.to], b = idMap[pr.to];
+    if (!a || !b) return;
+    if (!state.unions.some(u => (u.a === a && u.b === b) || (u.a === b && u.b === a)))
+      state.unions.push({ id: uid(), a, b, status: pr.status || "married" });
+  }));
+
+  // parent links -> childOf, only for new people that don't already descend from a couple
+  famRels.forEach(r => {
+    if (!r.parent) return;
+    const childG = idMap[r.to], parentG = idMap[r.parent];
+    if (!childG || !parentG) return;
+    const child = personById(childG);
+    if (child.childOf) return;                        // never override existing structure
+    child.childOf = unionForOrCreate(personById(parentG)).id;
+  });
+
+  if (!added) { alert("Everyone in the Family Book is already in the genogram — nothing to import."); return; }
+  await save(); render();
+  alert(`Imported ${added} new ${added === 1 ? "person" : "people"} (skipped the ones already here). ` +
+        `They're in a row at the bottom — drag them into place. Undo reverses the whole import.`);
+}
+async function deletePerson(id) {
+  state.people = state.people.filter(p => p.id !== id);
+  state.unions = state.unions.filter(u => u.a !== id && u.b !== id);
+  state.people.forEach(p => { if (p.childOf && !unionById(p.childOf)) delete p.childOf; });
+  selected = null; await save(); render();
+}
+async function deleteUnion(id) {
+  state.unions = state.unions.filter(u => u.id !== id);
+  state.people.forEach(p => { if (p.childOf === id) delete p.childOf; });
+  selected = null; await save(); render();
+}
+
+// ---- detail panel (the "card") ----
+function renderPanel() {
+  const panel = document.getElementById("panel");
+  if (!selected) { panel.classList.add("hidden"); return; }   // no selection -> get out of the way
+  panel.classList.remove("hidden");
+
+  if (selected.type === "person") {
+    const p = personById(selected.id);
+    if (!p) { selected = null; return renderPanel(); }
+    panel.innerHTML = `
+      <button class="panel-x" id="panel-close" title="Close">✕</button>
+      <h3>Person</h3>
+      <div class="field"><label>Name</label>
+        <div class="row2"><input type="text" id="pf-first" value="${escapeHtml(splitName(p).first)}" placeholder="first"/>
+          <input type="text" id="pf-last" value="${escapeHtml(splitName(p).last)}" placeholder="last"/></div></div>
+      <div class="field"><label>Nicknames</label><div class="nick-field" id="pf-nick"></div></div>
+      <div class="field"><label>Sex (at birth)</label>
+        <div class="seg">
+          <button data-g="male" class="${p.gender==="male"?"on":""}" title="Male">□</button>
+          <button data-g="female" class="${p.gender==="female"?"on":""}" title="Female">○</button>
+          <button data-g="unknown" class="${p.gender==="unknown"?"on":""}" title="Unknown">◇</button>
+        </div>
+      </div>
+      <div class="field"><label>Gender identity</label>
+        <select id="pf-identity">
+          <option value="" ${!p.identity?"selected":""}>— same as sex —</option>
+          <option value="female" ${p.identity==="female"?"selected":""}>Female (○)</option>
+          <option value="male" ${p.identity==="male"?"selected":""}>Male (□)</option>
+          <option value="nonbinary" ${p.identity==="nonbinary"?"selected":""}>Nonbinary / gender-neutral (□○)</option>
+        </select>
+      </div>
+      <div class="field"><label class="check"><input type="checkbox" id="pf-dead" ${p.deceased?"checked":""}/> Deceased</label></div>
+      <div class="field"><label>Born / Died</label>
+        <div class="row2">
+          <div class="date-wrap"><input type="text" id="pf-birth" value="${escapeHtml(p.birth||"")}" placeholder="born"/><button type="button" class="date-btn" data-for="pf-birth" title="Pick a date">📅</button></div>
+          <div class="date-wrap"><input type="text" id="pf-death" value="${escapeHtml(p.death||"")}" placeholder="died"/><button type="button" class="date-btn" data-for="pf-death" title="Pick a date">📅</button></div>
+        </div></div>
+      <div class="field"><label>Phones</label><div class="multi" id="pf-phones"></div></div>
+      <div class="field"><label>Emails</label><div class="multi" id="pf-emails"></div></div>
+      <div class="field"><label>More contact info</label>
+        <input type="text" id="pf-address" value="${escapeHtml((p.contact&&p.contact.address)||"")}" placeholder="address" style="margin-bottom:6px"/>
+        <input type="text" id="pf-org" value="${escapeHtml((p.contact&&p.contact.org)||"")}" placeholder="organization" style="margin-bottom:6px"/>
+        <textarea id="pf-note" rows="3" placeholder="notes — birthdays, anything to remember…">${escapeHtml((p.contact&&p.contact.note)||"")}</textarea>
+      </div>
+      <div class="field"><label>Connect to an existing person</label>
+        <select id="pf-link-person" style="margin-bottom:6px">${otherPeopleOptions(p.id)}</select>
+        <div class="row2">
+          <select id="pf-link-kind">
+            <option value="partner">is their partner</option>
+            <option value="parent">is their parent</option>
+            <option value="child">is their child</option>
+          </select>
+          <button class="btn" id="pf-link">Link</button>
+        </div>
+      </div>
+
+      <div class="panel-actions">
+        <button class="btn solid" id="pf-save">💾 Save card</button>
+        <button class="btn" id="pf-parents">↑ Add parents</button>
+        <button class="btn" id="pf-partner">＋ Add partner</button>
+        ${p.childOf && unionById(p.childOf) ? `<button class="btn" id="pf-sibling">＋ Add sibling</button>` : ``}
+        <button class="btn" id="pf-child">↓ Add child</button>
+        <button class="btn danger" id="pf-del">Delete person</button>
+      </div>`;
+
+    const upd = async (patch) => { Object.assign(p, patch); await save(); render(); };
+    // commit first+last together; update the glyph label in place (no full render) so you can tab between the fields
+    const commitName = async () => {
+      const first = panel.querySelector("#pf-first").value.trim();
+      const last  = panel.querySelector("#pf-last").value.trim();
+      p.first = first; p.last = last; p.name = fullName(first, last);
+      const label = svg.querySelector(`.person[data-id="${p.id}"] .pname`);
+      if (label) label.textContent = p.name || "—";
+      await save();
+    };
+    panel.querySelector("#pf-first").onblur = commitName;
+    panel.querySelector("#pf-last").onblur = commitName;
+    panel.querySelectorAll(".seg button").forEach(b => b.onclick = () => upd({ gender: b.dataset.g }));
+    panel.querySelector("#pf-identity").onchange = e => upd({ identity: e.target.value });
+    panel.querySelector("#pf-dead").onchange = e => upd({ deceased: e.target.checked });
+    panel.querySelector("#pf-birth").onblur = e => upd({ birth: normDate(e.target.value) });
+    panel.querySelector("#pf-death").onblur = e => upd({ death: normDate(e.target.value) });
+    let panelNicks = nicksOf(p).slice();
+    mountNickEditor(panel.querySelector("#pf-nick"), panelNicks, arr => {
+      panelNicks = arr; p.nicknames = arr; p.nickname = arr.join(", "); save();   // persist only; no re-render (keeps focus)
+    });
+    const setContact = (k, v) => upd({ contact: Object.assign({}, p.contact, { [k]: v }) });
+    const setMulti = (key, arr) => { const contact = Object.assign({}, p.contact); contact[key] = arr; delete contact[key === "phones" ? "phone" : "email"]; p.contact = contact; save(); };
+    mountMultiField(panel.querySelector("#pf-phones"), contactList(p.contact, "phones"), a => setMulti("phones", a), "phone number");
+    mountMultiField(panel.querySelector("#pf-emails"), contactList(p.contact, "emails"), a => setMulti("emails", a), "email address");
+    panel.querySelector("#pf-address").onblur = e => setContact("address", e.target.value.trim());
+    panel.querySelector("#pf-org").onblur = e => setContact("org", e.target.value.trim());
+    panel.querySelector("#pf-note").onblur = e => setContact("note", e.target.value.trim());
+    // manual save: pull every field from the inputs at once and persist
+    panel.querySelector("#pf-save").onclick = async () => {
+      const first = panel.querySelector("#pf-first").value.trim();
+      const last  = panel.querySelector("#pf-last").value.trim();
+      p.first = first; p.last = last; p.name = fullName(first, last);
+      p.nicknames = panelNicks; p.nickname = panelNicks.join(", ");
+      p.birth = normDate(panel.querySelector("#pf-birth").value);
+      p.death = normDate(panel.querySelector("#pf-death").value);
+      p.contact = Object.assign({}, p.contact, {   // phones/emails already saved live via mountMultiField
+        address: panel.querySelector("#pf-address").value.trim(),
+        org:     panel.querySelector("#pf-org").value.trim(),
+        note:    panel.querySelector("#pf-note").value.trim(),
+      });
+      const btn = panel.querySelector("#pf-save"); const label = btn.textContent;
+      await save(); render();
+      const b2 = document.getElementById("pf-save"); if (b2) { b2.textContent = "✓ Saved"; setTimeout(() => { if (document.getElementById("pf-save")) document.getElementById("pf-save").textContent = label; }, 1200); }
+    };
+    panel.querySelector("#pf-parents").onclick = () => addParents(p);
+    panel.querySelector("#pf-partner").onclick = () => addPartner(p);
+    const sib = panel.querySelector("#pf-sibling"); if (sib) sib.onclick = () => addSibling(p);
+    panel.querySelector("#pf-child").onclick = () => addChildToPerson(p);
+    panel.querySelector("#pf-link").onclick = () =>
+      linkExisting(p, panel.querySelector("#pf-link-person").value, panel.querySelector("#pf-link-kind").value);
+    panel.querySelector("#pf-del").onclick = () => { if (confirm(`Delete ${p.name||"this person"}?`)) deletePerson(p.id); };
+    panel.querySelector("#panel-close").onclick = () => { selected = null; render(); };
+    wireDateFields(panel);
+
+  } else {
+    const u = unionById(selected.id);
+    if (!u) { selected = null; return renderPanel(); }
+    const a = personById(u.a), b = personById(u.b);
+    panel.innerHTML = `
+      <button class="panel-x" id="panel-close" title="Close">✕</button>
+      <h3>Couple</h3>
+      <div class="field" style="font-weight:600">${escapeHtml((a&&a.name)||"—")} &amp; ${escapeHtml((b&&b.name)||"—")}</div>
+      <div class="field"><label>Relationship</label>
+        <select id="uf-status">
+          ${["married","partner","engaged","dating","cohabiting","separated","divorced","estranged"].map(s=>`<option ${u.status===s?"selected":""}>${s}</option>`).join("")}
+        </select></div>
+      <div class="panel-actions">
+        <button class="btn" id="uf-child">＋ Add child</button>
+        <button class="btn danger" id="uf-del">Delete couple</button>
+      </div>`;
+    panel.querySelector("#uf-status").onchange = async e => { u.status = e.target.value; await save(); render(); };
+    panel.querySelector("#uf-child").onclick = () => addChild(u);
+    panel.querySelector("#uf-del").onclick = () => { if (confirm("Delete this couple line?")) deleteUnion(u.id); };
+    panel.querySelector("#panel-close").onclick = () => { selected = null; render(); };
+  }
+}
+
+// ---- wire toolbar + start ----
+// ---- pan & zoom ----
+function applyView() {
+  const vp = document.getElementById("viewport");
+  if (vp) vp.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+}
+function svgXY(e) { const r = svg.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function screenToWorld(sx, sy) { return { x: (sx - view.x) / view.k, y: (sy - view.y) / view.k }; }
+function zoomAt(sx, sy, factor) {
+  const wx = (sx - view.x) / view.k, wy = (sy - view.y) / view.k;   // world point under the cursor
+  view.k = Math.min(3, Math.max(0.2, view.k * factor));
+  view.x = sx - wx * view.k; view.y = sy - wy * view.k;             // keep that point put
+  applyView();
+}
+function onBgDown(e) {
+  if (e.target.id !== "bg") return;          // only pan when grabbing empty canvas
+  selected = null; renderPanel();
+  const sx = e.clientX, sy = e.clientY, vx = view.x, vy = view.y;
+  const move = ev => { view.x = vx + (ev.clientX - sx); view.y = vy + (ev.clientY - sy); applyView(); };
+  const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+}
+function onWheel(e) { e.preventDefault(); const { x, y } = svgXY(e); zoomAt(x, y, e.deltaY < 0 ? 1.1 : 1 / 1.1); }
+
+document.getElementById("add-male").onclick = () => addPerson("male");
+document.getElementById("add-female").onclick = () => addPerson("female");
+document.getElementById("add-unknown").onclick = () => addPerson("unknown");
+document.getElementById("toggle-legend").onclick = () => document.getElementById("legend").classList.toggle("hidden");
+document.getElementById("zoom-in").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width/2, r.height/2, 1.2); };
+document.getElementById("zoom-out").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width/2, r.height/2, 1/1.2); };
+document.getElementById("zoom-reset").onclick = () => { view = { x: 0, y: 0, k: 1 }; applyView(); };
+document.getElementById("undo").onclick = undo;
+document.getElementById("import-fb").onclick = importFromFamilyBook;
+svg.addEventListener("pointerdown", onBgDown);
+svg.addEventListener("wheel", onWheel, { passive: false });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+});
+
+(async function init() { await loadData(); lastSaved = snapshot(); render(); })();
+</script>
+</body>
+</html>

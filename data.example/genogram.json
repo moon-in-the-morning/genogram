@@ -1,0 +1,49 @@
+{
+  "_comment": "FICTIONAL sample data so the app has something to show on a fresh clone. Not real people. Copy this to ../genogram.json to seed, or just start with an empty tree.",
+  "people": [
+    {
+      "id": "ex1",
+      "name": "Ada Sample",
+      "first": "Ada",
+      "last": "Sample",
+      "nicknames": ["Grandma A"],
+      "gender": "female",
+      "deceased": false,
+      "birth": "1950-03-12",
+      "death": "",
+      "x": 300,
+      "y": 100,
+      "contact": { "phone": "", "email": "", "address": "", "org": "", "note": "example person" }
+    },
+    {
+      "id": "ex2",
+      "name": "Ben Sample",
+      "first": "Ben",
+      "last": "Sample",
+      "nicknames": [],
+      "gender": "male",
+      "deceased": false,
+      "birth": "1948-11-02",
+      "death": "",
+      "x": 460,
+      "y": 100
+    },
+    {
+      "id": "ex3",
+      "name": "Cass Sample",
+      "first": "Cass",
+      "last": "Sample",
+      "nicknames": ["Kiddo"],
+      "gender": "unknown",
+      "deceased": false,
+      "birth": "1978-06-20",
+      "death": "",
+      "x": 380,
+      "y": 250,
+      "childOf": "u1"
+    }
+  ],
+  "unions": [
+    { "id": "u1", "a": "ex1", "b": "ex2", "status": "married" }
+  ]
+}

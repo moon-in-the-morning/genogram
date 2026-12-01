@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Family Book</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; height: 100vh; color: #2b2b33; background: #eef0f4;
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+
+  /* the book (left list) */
+  #book { width: 250px; flex: none; background: #fff; border-right: 1px solid #dfe2e8; display: flex; flex-direction: column; }
+  #book h1 { font-size: 16px; margin: 0; padding: 16px 16px 2px; }
+  #book .sub { font-size: 11px; color: #9aa2b1; padding: 0 16px 10px; }
+  #book .nav { padding: 0 12px 10px; display: flex; gap: 10px; }
+  #book .nav a { font-size: 12px; color: #6b7280; text-decoration: none; } #book .nav a:hover { color: #2b2b33; }
+  #q { margin: 0 12px 10px; padding: 7px 10px; border: 1px solid #cfd4de; border-radius: 8px; font-size: 14px; }
+  #people { list-style: none; margin: 0; padding: 0 8px 12px; overflow-y: auto; }
+  #people li { padding: 8px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #people li small { color: #9aa2b1; }
+  #people li:hover { background: #f0f2f6; }
+  #people li.active { background: #e3e9ff; color: #2f43b5; font-weight: 600; }
+
+  /* the card */
+  #stage { flex: 1; overflow-y: auto; padding: 34px; display: flex; justify-content: center; }
+  .card { width: 100%; max-width: 560px; background: #fff; border-radius: 16px; padding: 26px 30px;
+    box-shadow: 0 8px 30px rgba(30,40,70,.10); height: fit-content; }
+  .c-name { font-size: 26px; font-weight: 700; border: none; outline: none; width: 100%; padding: 0; color: #23262e; }
+  .c-nick { font-size: 14px; color: #8a92a3; border: none; outline: none; width: 100%; padding: 2px 0 0; }
+  .muted { color: #9aa2b1; font-size: 12px; margin: 6px 0 18px; }
+  .muted a { color: #2f43b5; text-decoration: none; }
+
+  .about { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-bottom: 20px; }
+  .about .full { grid-column: 1 / -1; }
+  .about label { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: #8a92a3; margin-bottom: 3px; }
+  .about input, .about .seg { width: 100%; }
+  .about input[type=text], .about textarea { padding: 6px 8px; border: 1px solid #cfd4de; border-radius: 7px; font-size: 13px; font-family: inherit; }
+  .about textarea { resize: vertical; min-height: 60px; line-height: 1.45; }
+  .seg { display: flex; gap: 5px; }
+  .seg button { flex: 1; padding: 6px 0; border: 1px solid #cfd4de; border-radius: 7px; background: #f7f8fa; cursor: pointer; font-size: 15px; }
+  .seg button.on { border-color: #1c1e24; background: #eef0f6; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+
+  .multi .mrow { display: flex; gap: 5px; margin-bottom: 5px; }
+  .multi .m-label { flex: none; width: 82px; padding: 5px; border: 1px solid #cfd4de; border-radius: 6px; font-size: 12px; }
+  .multi .m-val { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid #cfd4de; border-radius: 6px; font-size: 13px; }
+  .multi .m-rm { flex: none; border: none; background: none; color: #b0b6c2; cursor: pointer; font-size: 17px; line-height: 1; padding: 0 3px; }
+  .multi .m-rm:hover { color: #c62f3b; }
+  .multi .m-add { border: none; background: none; color: #3348c8; cursor: pointer; font-size: 12.5px; padding: 1px 0; }
+
+  .rel-group { margin-bottom: 14px; }
+  .rel-group h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #8a92a3; }
+  .rel-group ul { list-style: none; margin: 0; padding: 0; }
+  .rel-group li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f1f3f7; }
+  .rel-lab { font-size: 12px; text-transform: uppercase; letter-spacing: .3px; color: #9aa2b1; min-width: 120px; }
+  .who { font-weight: 600; cursor: pointer; }
+  .who:hover { color: #2f43b5; text-decoration: underline; }
+  .empty { color: #a2a9b6; font-style: italic; }
+  .blank { color: #9aa2b1; text-align: center; margin-top: 90px; }
+
+  /* make the name/nick read as editable */
+  .c-name:hover, .c-nick:hover { background: #f4f6fb; border-radius: 6px; }
+  .c-name:focus, .c-nick:focus { background: #eef2ff; border-radius: 6px; }
+  .about select { width: 100%; padding: 6px 8px; border: 1px solid #cfd4de; border-radius: 7px; font-size: 13px; background: #fff; }
+
+  /* manual save */
+  .btn-save { display: block; width: 100%; margin: 4px 0 20px; padding: 10px; border: none; border-radius: 9px;
+    background: #2f43b5; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn-save:hover { background: #253596; }
+
+  /* per-relative quick edit */
+  .rel-edit { border: none; background: none; cursor: pointer; color: #c2c8d2; font-size: 13px; padding: 0 2px; line-height: 1; }
+  .rel-edit:hover { color: #2f43b5; }
+  .rel-editor { border: 1px solid #e2e5ec; border-radius: 12px; padding: 14px 16px; background: #fbfcfe; }
+  .rel-editor h4 { margin: 8px 0 14px; font-size: 14px; color: #3a4152; text-transform: none; letter-spacing: 0; }
+  .rel-back { border: none; background: none; color: #6b7280; cursor: pointer; font-size: 12px; padding: 0; }
+  .rel-back:hover { color: #2b2b33; }
+
+  /* multiple nicknames — chip editor */
+  .nick-field { display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    border: 1px solid #cfd4de; border-radius: 7px; padding: 4px 6px; min-height: 34px; }
+  .nick-field:focus-within { border-color: #2f43b5; }
+  .nick-chip { display: inline-flex; align-items: center; gap: 3px; background: #eef0f6; border: 1px solid #dfe2ea;
+    border-radius: 999px; padding: 2px 5px 2px 10px; font-size: 12.5px; color: #3a4152; }
+  .nick-x { border: none; background: none; cursor: pointer; color: #9aa2b1; font-size: 15px; line-height: 1; padding: 0 2px; }
+  .nick-x:hover { color: #c62f3b; }
+  .nick-input { border: none; outline: none; font-size: 13px; min-width: 90px; flex: 1; background: transparent; padding: 4px 2px; }
+
+  /* date field: text input + calendar button */
+  .date-wrap { display: flex; gap: 4px; align-items: stretch; }
+  .date-wrap input { flex: 1; min-width: 0; }
+  .date-btn { border: 1px solid #cfd4de; border-radius: 7px; background: #f7f8fa; cursor: pointer;
+    padding: 0 8px; font-size: 14px; line-height: 1; }
+  .date-btn:hover { border-color: #9aa6bd; }
+</style>
+</head>
+<body>
+  <nav id="book">
+    <h1>📖 Family Book</h1>
+    <div class="sub" id="saved">a live view of the genogram</div>
+    <div class="nav"><a href="/genogram">Genogram →</a><a href="/inbox">Contacts →</a></div>
+    <input id="q" type="search" placeholder="Search…" autocomplete="off" />
+    <ul id="people"></ul>
+  </nav>
+  <main id="stage"></main>
+
+<script>
+/* Family Book — a VIEW + attribute editor over the genogram (the single source of
+   truth). It reads /api/genogram, DERIVES each person's relationships from the
+   structure (couples + parent-child links), and edits per-person attributes with a
+   granular PATCH so it never clobbers structural edits made in the genogram. */
+
+let people = [], unions = [], activeId = null;
+let editingRel = null;  // { id, unionId, gender, status } when quick-editing a relative inline
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+// ---- names: stored as one `name` string, optionally split into first/last. ----
+// splitName falls back to old single-name data (last word = surname).
+function splitName(p) {
+  if (p && (p.first != null || p.last != null)) return { first: (p.first || "").trim(), last: (p.last || "").trim() };
+  const full = ((p && p.name) || "").trim();
+  if (!full) return { first: "", last: "" };
+  const parts = full.split(/\s+/);
+  if (parts.length === 1) return { first: parts[0], last: "" };
+  return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
+}
+const fullName = (first, last) => [first, last].map(s => (s || "").trim()).filter(Boolean).join(" ");
+const lastNameKey = p => { const n = splitName(p); return ((n.last || n.first) + " " + n.first).toLowerCase(); };
+const sortByLast = arr => arr.slice().sort((a, b) => lastNameKey(a).localeCompare(lastNameKey(b)));
+
+// ---- nicknames: an array now; fall back to the legacy single `nickname` string ----
+const nicksOf = p => Array.isArray(p && p.nicknames) ? p.nicknames.filter(Boolean)
+  : ((p && p.nickname) ? [p.nickname] : []);
+// a chip editor: shows each nickname as a removable chip + an input to add more.
+// onChange(array) fires on every add/remove. It manages its own DOM (no full re-render).
+function mountNickEditor(container, initial, onChange) {
+  let arr = initial.slice();
+  function draw() {
+    container.innerHTML = "";
+    arr.forEach((nick, i) => {
+      const chip = document.createElement("span");
+      chip.className = "nick-chip";
+      chip.textContent = nick;
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "nick-x"; x.textContent = "×"; x.title = "Remove";
+      x.onmousedown = e => e.preventDefault();   // keep focus off the input's blur race
+      x.onclick = () => { arr.splice(i, 1); onChange(arr.slice()); draw(); };
+      chip.appendChild(x);
+      container.appendChild(chip);
+    });
+    const input = document.createElement("input");
+    input.type = "text"; input.className = "nick-input";
+    input.placeholder = arr.length ? "add another…" : "add a nickname…";
+    const commit = refocus => {
+      const v = input.value.trim();
+      if (!v) return;
+      input.onblur = null;   // detaching this focused input on draw() would else fire a duplicate add
+      arr.push(v); onChange(arr.slice()); draw();
+      if (refocus) { const ni = container.querySelector(".nick-input"); if (ni) ni.focus(); }
+    };
+    input.onkeydown = e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); commit(true); } };
+    input.onblur = () => commit(false);
+    container.appendChild(input);
+  }
+  draw();
+}
+
+// ---- contact: multiple labeled phones/emails (mirrors the nickname editor) ----
+const CONTACT_LABELS = ["", "mobile", "home", "work", "other"];
+function contactList(contact, key) {   // -> [{label,value}], migrating the old single string field
+  const c = contact || {};
+  if (Array.isArray(c[key])) return c[key].map(x => typeof x === "string" ? { label: "", value: x } : { label: x.label || x.type || "", value: x.value || "" });
+  const legacy = key === "phones" ? c.phone : c.email;
+  return legacy ? String(legacy).split(",").map(s => s.trim()).filter(Boolean).map(v => ({ label: "", value: v })) : [];
+}
+// labeled-row editor: [label ▾][value][×] rows + an add button. onChange(array) fires on every edit.
+function mountMultiField(container, initial, onChange, ph) {
+  let arr = initial.map(x => ({ label: x.label || "", value: x.value || "" }));
+  const clean = () => arr.map(x => ({ label: x.label, value: (x.value || "").trim() })).filter(x => x.value);
+  function draw() {
+    container.innerHTML = "";
+    arr.forEach((item, i) => {
+      const row = document.createElement("div"); row.className = "mrow";
+      const sel = document.createElement("select"); sel.className = "m-label";
+      CONTACT_LABELS.forEach(l => { const o = document.createElement("option"); o.value = l; o.textContent = l || "label"; if (l === item.label) o.selected = true; sel.appendChild(o); });
+      sel.onchange = () => { arr[i].label = sel.value; onChange(clean()); };
+      const inp = document.createElement("input"); inp.type = "text"; inp.className = "m-val"; inp.value = item.value; inp.placeholder = ph;
+      inp.onblur = () => { arr[i].value = inp.value; onChange(clean()); };
+      const x = document.createElement("button"); x.type = "button"; x.className = "m-rm"; x.textContent = "×"; x.title = "Remove";
+      x.onmousedown = e => e.preventDefault();
+      x.onclick = () => { arr.splice(i, 1); onChange(clean()); draw(); };
+      row.append(sel, inp, x); container.appendChild(row);
+    });
+    const add = document.createElement("button"); add.type = "button"; add.className = "m-add"; add.textContent = arr.length ? "+ add another" : "+ add";
+    add.onclick = () => { arr.push({ label: "", value: "" }); draw(); const vals = container.querySelectorAll(".m-val"); if (vals.length) vals[vals.length - 1].focus(); };
+    container.appendChild(add);
+  }
+  draw();
+}
+
+// ---- dates: a native calendar picker + normalization so dates stay consistent (ISO YYYY-MM-DD) ----
+const pad2 = n => String(n).padStart(2, "0");
+function toISO(s) {                       // a full date -> YYYY-MM-DD; anything else (year-only, blank) -> ""
+  s = (s || "").trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})$/);   // MM/DD/YYYY (US)
+  if (m) return `${m[3]}-${pad2(m[1])}-${pad2(m[2])}`;
+  return "";
+}
+const normDate = s => toISO(s) || (s || "").trim();       // ISO when it's a full date; keep year-only/partial as typed
+// wire every 📅 button under `root` to open a native calendar for its target text input
+function wireDateFields(root) {
+  root.querySelectorAll(".date-btn").forEach(btn => {
+    btn.onclick = () => {
+      const input = document.getElementById(btn.dataset.for);
+      if (!input) return;
+      const dp = document.createElement("input");
+      const r = btn.getBoundingClientRect();   // anchor the popup at the button, not off-screen
+      dp.type = "date";
+      dp.style.cssText = `position:fixed; left:${r.left}px; top:${r.bottom}px; width:1px; height:1px; opacity:0; border:0; padding:0; margin:0;`;
+      const iso = toISO(input.value); if (iso) dp.value = iso;
+      document.body.appendChild(dp);
+      let gone = false; const cleanup = () => { if (!gone) { gone = true; dp.remove(); } };
+      dp.onchange = () => { if (dp.value) { input.value = dp.value; input.dispatchEvent(new Event("blur")); } cleanup(); };
+      dp.onblur = () => setTimeout(cleanup, 200);
+      if (dp.showPicker) { try { dp.showPicker(); } catch { dp.focus(); } } else dp.focus();
+    };
+  });
+}
+
+async function load() {
+  const g = await (await fetch("/api/genogram")).json();
+  people = g.people || []; unions = g.unions || [];
+  if (!activeId && people[0]) activeId = people[0].id;
+}
+// granular save: update ONE person; the server merges it, leaving everyone else alone
+async function patchPerson(id, fields) {
+  Object.assign(P(id), fields);
+  const note = document.getElementById("saved");
+  try {
+    await fetch("/api/genogram/person/" + encodeURIComponent(id),
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fields) });
+    note.textContent = "saved ✓ (shared with the genogram)";
+  } catch { note.textContent = "⚠ could not save"; }
+}
+// granular save of ONE union's fields (e.g. a couple's relationship status)
+async function patchUnion(id, fields) {
+  const u = unions.find(x => x.id === id); if (u) Object.assign(u, fields);
+  const note = document.getElementById("saved");
+  try {
+    await fetch("/api/genogram/union/" + encodeURIComponent(id),
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fields) });
+    note.textContent = "saved ✓ (shared with the genogram)";
+  } catch { note.textContent = "⚠ could not save"; }
+}
+
+// ---- lookups over the shared store ----
+const P = id => people.find(x => x.id === id);
+const gen = id => (P(id) || {}).gender;
+const nm = id => { const p = P(id); return p ? (p.name || "—") : "(unknown)"; };
+const uniq = a => [...new Set(a)];
+const unionsOf = id => unions.filter(u => u.a === id || u.b === id);
+const otherIn = (u, id) => (u.a === id ? u.b : u.a);
+const childrenOfUnion = uid => people.filter(p => p.childOf === uid).map(p => p.id);
+const parentUnion = id => { const p = P(id); return p && p.childOf ? unions.find(u => u.id === p.childOf) : null; };
+const parentsOf = id => { const u = parentUnion(id); return u ? [u.a, u.b].filter(x => P(x)) : []; };
+const siblingsOf = id => { const p = P(id); return p && p.childOf ? people.filter(x => x.childOf === p.childOf && x.id !== id).map(x => x.id) : []; };
+const childrenOfPerson = id => uniq(unionsOf(id).flatMap(u => childrenOfUnion(u.id)));
+
+// ---- gender-aware labels (the DERIVED conclusions) ----
+const byG = (id, f, m, u) => (gen(id) === "female" ? f : gen(id) === "male" ? m : u);
+function partnerLabel(id, status) {
+  if (status === "married") return byG(id, "Wife", "Husband", "Spouse");
+  if (status === "divorced") return byG(id, "Ex-wife", "Ex-husband", "Ex");
+  if (status === "separated") return "Separated";
+  if (status === "estranged") return "Estranged";
+  if (status === "engaged") return byG(id, "Fiancée", "Fiancé", "Fiancé(e)");
+  return "Partner"; // partner / dating / cohabiting
+}
+function derive(id) {
+  const parents = parentsOf(id);
+  const siblings = siblingsOf(id);
+  const children = childrenOfPerson(id);
+  const auntsUnclesBlood = uniq(parents.flatMap(pid => siblingsOf(pid)));
+  return {
+    Parents:            parents.map(pid => ({ lab: byG(pid, "Mother", "Father", "Parent"), id: pid })),
+    "Partners":         unionsOf(id).map(u => ({ lab: partnerLabel(otherIn(u, id), u.status), id: otherIn(u, id), unionId: u.id, status: u.status })),
+    Siblings:           siblings.map(sid => ({ lab: byG(sid, "Sister", "Brother", "Sibling"), id: sid })),
+    Children:           children.map(cid => ({ lab: byG(cid, "Daughter", "Son", "Child"), id: cid })),
+    Grandparents:       uniq(parents.flatMap(pid => parentsOf(pid))).map(x => ({ lab: byG(x, "Grandmother", "Grandfather", "Grandparent"), id: x })),
+    "Aunts & Uncles":   uniq(auntsUnclesBlood.flatMap(a => [a, ...unionsOf(a).map(u => otherIn(u, a))])).map(x => ({ lab: byG(x, "Aunt", "Uncle", "Aunt / Uncle"), id: x })),
+    Cousins:            uniq(auntsUnclesBlood.flatMap(a => childrenOfPerson(a))).map(x => ({ lab: "Cousin", id: x })),
+    "Nieces & Nephews": uniq(siblings.flatMap(s => childrenOfPerson(s))).map(x => ({ lab: byG(x, "Niece", "Nephew", "Niece / Nephew"), id: x })),
+    Grandchildren:      uniq(children.flatMap(c => childrenOfPerson(c))).map(x => ({ lab: byG(x, "Granddaughter", "Grandson", "Grandchild"), id: x })),
+  };
+}
+
+// ---- render ----
+function renderBook() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const ul = document.getElementById("people");
+  ul.innerHTML = "";
+  sortByLast(people)
+    .filter(p => !q || (p.name || "").toLowerCase().includes(q) || nicksOf(p).some(n => n.toLowerCase().includes(q)))
+    .forEach(p => {
+      const li = document.createElement("li");
+      const nk = nicksOf(p);
+      li.innerHTML = esc(p.name || "—") + (nk.length ? ` <small>"${esc(nk.join('", "'))}"</small>` : "");
+      if (p.id === activeId) li.className = "active";
+      li.onclick = () => { activeId = p.id; editingRel = null; renderCard(); renderBook(); };
+      ul.appendChild(li);
+    });
+}
+
+// the inline "quick edit" form for one relative (edits THEIR own attributes, plus —
+// for a partner — the couple's relationship status). Manual save only.
+function relEditorHtml() {
+  const r = P(editingRel.id);
+  if (!r) return `<div class="empty">Missing person.</div>`;
+  const n = splitName(r), g = editingRel.gender;
+  const statuses = ["married", "partner", "engaged", "dating", "cohabiting", "separated", "divorced", "estranged"];
+  const relRow = editingRel.unionId ? `
+      <div class="full"><label>Relationship (their bond)</label>
+        <select id="re-status">${statuses.map(s => `<option ${editingRel.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>` : "";
+  return `<div class="rel-editor">
+      <button class="rel-back" id="re-back">← Back to relatives</button>
+      <h4>Quick edit — ${esc(r.name || "this person")}</h4>
+      <div class="about">
+        <div><label>First</label><input type="text" id="re-first" value="${esc(n.first)}"/></div>
+        <div><label>Last</label><input type="text" id="re-last" value="${esc(n.last)}"/></div>
+        <div class="full"><label>Nicknames</label><div class="nick-field" id="re-nick"></div></div>
+        <div class="full"><label>Symbol</label><div class="seg">
+          <button data-g="male" class="${g === "male" ? "on" : ""}" title="Male">□</button>
+          <button data-g="female" class="${g === "female" ? "on" : ""}" title="Female">○</button>
+          <button data-g="unknown" class="${g === "unknown" || !g ? "on" : ""}" title="Unknown">◇</button>
+        </div></div>
+        <div><label>Born</label><div class="date-wrap"><input type="text" id="re-birth" value="${esc(r.birth || "")}" placeholder="YYYY-MM-DD"/><button type="button" class="date-btn" data-for="re-birth" title="Pick a date">📅</button></div></div>
+        <div><label>Died</label><div class="date-wrap"><input type="text" id="re-death" value="${esc(r.death || "")}" placeholder="YYYY-MM-DD"/><button type="button" class="date-btn" data-for="re-death" title="Pick a date">📅</button></div></div>
+        ${relRow}
+      </div>
+      <button class="btn-save" id="re-save">💾 Save & back to list</button>
+    </div>`;
+}
+
+function renderCard() {
+  const stage = document.getElementById("stage");
+  const p = P(activeId);
+  if (!p) { stage.innerHTML = `<div class="blank">Pick someone from the list.</div>`; editingRel = null; return; }
+  const ct = p.contact || {};
+  const groups = derive(p.id);
+  const groupsHtml = Object.entries(groups).map(([title, entries]) =>
+    entries.length ? `<div class="rel-group"><h4>${title}</h4><ul>${entries.map(e =>
+      `<li><button class="rel-edit" title="Quick edit ${esc(nm(e.id))}" data-id="${e.id}" data-union="${e.unionId || ""}">✎</button><span class="rel-lab">${esc(e.lab)}</span><span class="who" data-goto="${e.id}">${esc(nm(e.id))}</span></li>`).join("")}</ul></div>` : ""
+  ).join("");
+  const anyRels = Object.values(groups).some(a => a.length);
+  const relsSection = editingRel ? relEditorHtml()
+    : (anyRels ? groupsHtml : `<div class="empty">No relationships yet — add them in the Genogram.</div>`);
+
+  stage.innerHTML = `
+    <div class="card">
+      <div style="display:flex; gap:10px;">
+        <input class="c-name" id="f-first" value="${esc(splitName(p).first)}" placeholder="first" style="flex:1; min-width:0"/>
+        <input class="c-name" id="f-last" value="${esc(splitName(p).last)}" placeholder="last" style="flex:1; min-width:0"/>
+      </div>
+      <div class="nick-field" id="f-nick" style="margin-top:6px"></div>
+      <div class="muted">Live view of the genogram — relationships are derived from it.
+        <a href="/genogram">Edit structure in the Genogram →</a></div>
+
+      <div class="about">
+        <div><label>Symbol</label><div class="seg">
+          <button data-g="male" class="${p.gender==="male"?"on":""}" title="Male">□</button>
+          <button data-g="female" class="${p.gender==="female"?"on":""}" title="Female">○</button>
+          <button data-g="unknown" class="${p.gender==="unknown"||!p.gender?"on":""}" title="Unknown">◇</button>
+        </div></div>
+        <div><label>Life</label><label class="check"><input type="checkbox" id="f-dead" ${p.deceased?"checked":""}/> deceased</label></div>
+        <div><label>Born</label><div class="date-wrap"><input type="text" id="f-birth" value="${esc(p.birth||"")}" placeholder="YYYY-MM-DD"/><button type="button" class="date-btn" data-for="f-birth" title="Pick a date">📅</button></div></div>
+        <div><label>Died</label><div class="date-wrap"><input type="text" id="f-death" value="${esc(p.death||"")}" placeholder="YYYY-MM-DD"/><button type="button" class="date-btn" data-for="f-death" title="Pick a date">📅</button></div></div>
+        <div class="full"><label>Phones</label><div class="multi" id="f-phones"></div></div>
+        <div class="full"><label>Emails</label><div class="multi" id="f-emails"></div></div>
+        <div class="full"><label>Address</label><input type="text" id="f-address" value="${esc(ct.address||"")}"/></div>
+        <div class="full"><label>Organization</label><input type="text" id="f-org" value="${esc(ct.org||"")}"/></div>
+        <div class="full"><label>Notes</label><textarea id="f-note" rows="3" placeholder="birthdays, anything to remember…">${esc(ct.note||"")}</textarea></div>
+      </div>
+
+      <button class="btn-save" id="f-save">💾 Save card</button>
+
+      ${relsSection}
+    </div>`;
+
+  const save = fields => patchPerson(p.id, fields);
+  // commit first+last together into name; renderBook re-sorts the list without rebuilding the card, so you can tab between the two fields
+  const commitName = () => {
+    const first = document.getElementById("f-first").value.trim();
+    const last  = document.getElementById("f-last").value.trim();
+    save({ first, last, name: fullName(first, last) });
+    renderBook();
+  };
+  document.getElementById("f-first").onblur = commitName;
+  document.getElementById("f-last").onblur = commitName;
+  let cardNicks = nicksOf(p).slice();
+  mountNickEditor(document.getElementById("f-nick"), cardNicks, arr => {
+    cardNicks = arr; patchPerson(p.id, { nicknames: arr, nickname: arr.join(", ") }); renderBook();
+  });
+  stage.querySelectorAll(".card > .about .seg button").forEach(b => b.onclick = () => { save({ gender: b.dataset.g }); renderCard(); });
+  document.getElementById("f-dead").onchange = e => save({ deceased: e.target.checked });
+  document.getElementById("f-birth").onblur = e => { e.target.value = normDate(e.target.value); save({ birth: e.target.value }); };
+  document.getElementById("f-death").onblur = e => { e.target.value = normDate(e.target.value); save({ death: e.target.value }); };
+  const setC = (k, v) => save({ contact: Object.assign({}, p.contact, { [k]: v }) });
+  const setMulti = (key, arr) => { const contact = Object.assign({}, p.contact); contact[key] = arr; delete contact[key === "phones" ? "phone" : "email"]; save({ contact }); };
+  mountMultiField(document.getElementById("f-phones"), contactList(p.contact, "phones"), a => setMulti("phones", a), "phone number");
+  mountMultiField(document.getElementById("f-emails"), contactList(p.contact, "emails"), a => setMulti("emails", a), "email address");
+  document.getElementById("f-address").onblur = e => setC("address", e.target.value.trim());
+  document.getElementById("f-org").onblur = e => setC("org", e.target.value.trim());
+  document.getElementById("f-note").onblur = e => setC("note", e.target.value.trim());
+
+  // manual "Save card": commit every field of this card at once, with confirmation
+  const val = id => document.getElementById(id).value.trim();
+  document.getElementById("f-save").onclick = async () => {
+    const first = val("f-first"), last = val("f-last");
+    const contact = Object.assign({}, p.contact,   // phones/emails already saved live via mountMultiField
+      { address: val("f-address"), org: val("f-org"), note: val("f-note") });
+    await patchPerson(p.id, { first, last, name: fullName(first, last), nicknames: cardNicks, nickname: cardNicks.join(", "),
+      gender: p.gender, deceased: document.getElementById("f-dead").checked, birth: normDate(val("f-birth")), death: normDate(val("f-death")), contact });
+    renderBook();
+    const b = document.getElementById("f-save");
+    if (b) { b.textContent = "✓ Saved"; setTimeout(() => { const x = document.getElementById("f-save"); if (x) x.textContent = "💾 Save card"; }, 1200); }
+  };
+
+  if (editingRel) {
+    // wire the inline relative editor
+    const r = P(editingRel.id);
+    if (!Array.isArray(editingRel.nicks)) editingRel.nicks = nicksOf(r).slice();
+    stage.querySelector("#re-back").onclick = () => { editingRel = null; renderCard(); };
+    stage.querySelectorAll(".rel-editor .seg button").forEach(b => b.onclick = () => {
+      editingRel.gender = b.dataset.g;   // hold a working copy; commit on Save
+      stage.querySelectorAll(".rel-editor .seg button").forEach(x => x.classList.toggle("on", x === b));
+    });
+    mountNickEditor(stage.querySelector("#re-nick"), editingRel.nicks, arr => { editingRel.nicks = arr; });
+    stage.querySelector("#re-save").onclick = async () => {
+      const first = stage.querySelector("#re-first").value.trim(), last = stage.querySelector("#re-last").value.trim();
+      await patchPerson(r.id, { first, last, name: fullName(first, last), nicknames: editingRel.nicks, nickname: editingRel.nicks.join(", "),
+        gender: editingRel.gender, birth: normDate(stage.querySelector("#re-birth").value), death: normDate(stage.querySelector("#re-death").value) });
+      const sel = stage.querySelector("#re-status");
+      if (editingRel.unionId && sel) await patchUnion(editingRel.unionId, { status: sel.value });
+      editingRel = null; renderCard(); renderBook();
+    };
+  } else {
+    // pencil buttons open the inline editor for that relative
+    stage.querySelectorAll(".rel-edit").forEach(b => b.onclick = () => {
+      const r = P(b.dataset.id), u = b.dataset.union ? unions.find(x => x.id === b.dataset.union) : null;
+      editingRel = { id: b.dataset.id, unionId: b.dataset.union || null, gender: (r && r.gender) || "unknown",
+        status: u ? u.status : null, nicks: nicksOf(r).slice() };
+      renderCard();
+    });
+    stage.querySelectorAll(".who").forEach(el => el.onclick = () => { activeId = el.dataset.goto; editingRel = null; renderCard(); renderBook(); });
+  }
+  wireDateFields(stage);
+}
+
+document.getElementById("q").addEventListener("input", renderBook);
+(async function init() { await load(); renderBook(); renderCard(); })();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Ada Lovelace
+N:Lovelace;Ada;;;
+NICKNAME:Countess
+GENDER:F
+TEL;type=CELL:+1 415-555-0101
+EMAIL;type=HOME:ada@example.com
+ADR;type=HOME:;;12 Analytical Ave;London;;;UK
+BDAY:1815-12-10
+ORG:Analytical Engines
+item1.X-ABRELATEDNAMES:Charles Babbage
+item1.X-ABLABEL:_$!<Spouse>!$_
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Charles Babbage
+N:Babbage;Charles;;;
+GENDER:M
+TEL;type=WORK:+1 415-555-0199
+EMAIL:charles@example.com
+END:VCARD
