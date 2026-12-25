@@ -117,3 +117,34 @@ import/
 ## License
 
 MIT
+
+## Influences and the projected goal
+
+In its basic format, this app follows the clinical genogram tradition: McGoldrick
+and Gerson's genogram handbook supplies the notation and the person-centered card
+logic, and Bowen's family systems theory supplies the premise underneath it, that
+a person is best understood inside the structure of their relationships.
+
+The projected goal grows past kinship, under two further influences:
+
+**Hadith verification (isnad and rijal criticism).** In the hadith sciences, a
+report is only as reliable as its chain of transmitters, and every link in that
+chain carries a grade: strong, weak, dependent on the circumstances of the people
+it joins. This project borrows that discipline for relationships in general. A
+connection between two people is never just present or absent; it has a nature,
+a strength, and conditions, and chains of connections can themselves be read and
+evaluated the way a chain of transmission is.
+
+**Social networking applications.** Contact and social apps treat each person as
+a hub of many simultaneous relationship types rather than one. From them the
+project takes the idea of spheres: the same two people may be linked familially,
+socially, professionally, and monetarily at once, and each of those ties deserves
+its own record rather than a single collapsed line.
+
+Together these point at the destination: a tag architecture in which every edge
+records its sphere (familial, social, professional, monetary), its magnitude
+(strong, weak, or dependent on a stated variable), and its conditions, over the
+kinship trunk the genogram already models. Because every tie is typed and graded,
+the whole graph can be exported as reports or network databases for analysis.
+The kinship genogram stays the trunk; the tag layer generalizes the couple-and-child
+structure into a full, weighted map of a person's worlds.
